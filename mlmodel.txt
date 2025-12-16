@@ -1,0 +1,62 @@
+# simple_stream_ml.py
+from pyspark.sql import SparkSession
+from pyspark.sql.functions import split, col
+from pyspark.ml.feature import VectorAssembler
+from pyspark.ml.classification import LogisticRegression
+from pyspark.ml import Pipeline
+
+# Create Spark session
+spark = SparkSession.builder.appName("SimpleStreamingML").getOrCreate()
+spark.sparkContext.setLogLevel("WARN")
+
+# --- 1) Train a tiny model (in-memory) ---# small static dataset: (label, f1, f2)
+
+train = spark.createDataFrame([
+    (0.0, 1.0, 3.0),
+    (1.0, 2.0, 1.0),
+    (0.0, 1.5, 2.5),
+    (1.0, 3.0, 0.5),
+], ["label", "f1", "f2"])
+
+assembler = VectorAssembler(inputCols=["f1", "f2"], outputCol="features")
+lr = LogisticRegression(featuresCol="features", labelCol="label")
+pipeline = Pipeline(stages=[assembler, lr])
+
+model = pipeline.fit(train)   # trained PipelineModel (kept in memory)
+
+# --- 2) Read streaming input from TCP socket ---
+# Each incoming line should be "f1,f2" e.g. "1.2,3.4"
+lines = spark.readStream.format("socket").option("host", "localhost").option("port", 9999).load()
+
+# parse and cast to double
+values = lines.select(
+    split(col("value"), ",").getItem(0).cast("double").alias("f1"),
+    split(col("value"), ",").getItem(1).cast("double").alias("f2")
+)
+
+# --- 3) Apply the model to streaming rows ---
+preds = model.transform(values).select("f1", "f2", "prediction")
+
+# --- 4) Output to console ---
+query = preds.writeStream.outputMode("append").format("console").option("truncate", "false").start()
+
+query.awaitTermination()
+
+
+
+steps to execute the program
+1.	source bash.sh
+2.	echo $JAVA_HOME
+3.	echo $PATH
+4.	echo $CLASSPATH
+5.	sudo apt install python3-numpy
+6.	vi simple_stream_ml.py.
+7.	Open Terminal 1 and start a socket source using below command:
+i.	nc -lk 9999
+ii.	In Terminal 1 type example streaming lines (each line = f1,f2):
+1.5,2.0
+3.0,0.5
+2.0,1.0
+               8.Open Terminal whre you typed the spark program and submit the Spark job:
+                    spark-submit simple_stream_ml.py
+               9.Watch predictions printed in Terminal 2

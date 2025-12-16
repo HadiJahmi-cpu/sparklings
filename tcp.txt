@@ -1,0 +1,44 @@
+# dstream_socket_stream.py
+from pyspark import SparkContext
+from pyspark.streaming import StreamingContext
+
+# create context with 5-second batch interval
+sc = SparkContext(appName="DStreamSocketStream")
+sc.setLogLevel("WARN")
+ssc = StreamingContext(sc, 5)  # 5 sec batch
+
+
+# connect to socket
+lines = ssc.socketTextStream("localhost", 9999)
+
+# split lines into words and count
+words = lines.flatMap(lambda line: line.split())
+pairs = words.map(lambda w: (w, 1))
+wordCounts = pairs.reduceByKey(lambda a, b: a + b)
+
+# print top results
+wordCounts.pprint()
+
+# start streaming
+ssc.start()
+ssc.awaitTermination()
+
+
+Steps to execute the program
+1.	source bash.sh
+2.	echo $JAVA_HOME
+3.	echo $PATH
+4.	echo $CLASSPATH
+5.	vi dstream_socket_stream.py
+6.	open a new terminal and type the below command
+7.	nc -lk 9999
+8.	Type the following messages in terminal 1
+i.	spark streaming example
+ii.	hello spark
+iii.	spark streaming example
+9.	switch back to the terminal where you have created your spark program and execute the below command
+i.	spark-submit dstream_socket_stream.py
+10.	Every 5 seconds (your batch interval), Spark prints:
+('spark', 2)
+('hello', 1)
+('example', 1)

@@ -1,0 +1,47 @@
+import sys
+from pyspark.sql import SparkSession
+
+if len(sys.argv) < 2:
+    print("Usage: spark-submit accum.py <input_path>")
+    sys.exit(1)
+
+input_path = sys.argv[1]
+
+spark = SparkSession.builder.appName("AccumBroadcastFileCmd").getOrCreate()
+sc = spark.sparkContext
+
+state_capitals = {
+    "KA": "Bengaluru",
+    "TN": "Chennai",
+    "MH": "Mumbai",
+    "DL": "New Delhi"
+}
+
+bc_capitals = sc.broadcast(state_capitals)
+blank_lines = sc.accumulator(0)
+
+lines = sc.textFile(input_path)
+
+def check_blank(line):
+    s = line.strip()
+    if s == "":
+        blank_lines.add(1)
+        return None
+    return s
+
+cleaned = lines.map(check_blank).filter(lambda x: x is not None)
+
+def map_to_capital(code):
+    return (code, bc_capitals.value.get(code, "Unknown State Code"))
+
+mapped = cleaned.map(map_to_capital)
+
+result = mapped.collect()
+
+print("State -> Capital:")
+for item in result:
+    print(item)
+
+print("Number of blank lines =", blank_lines.value)
+
+spark.stop()

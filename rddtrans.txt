@@ -1,0 +1,56 @@
+import sys
+from pyspark import SparkContext
+
+# Check command-line arguments
+if len(sys.argv) != 3:
+    print("Usage: spark-submit non_pair_rdd_file_ops.py <input_file> <output_dir>")
+    sys.exit(0)
+
+sc = SparkContext(appName="NonPairRDD_File_Operations")
+
+# Read input text file
+# Example file content (each line is a fruit name):
+# apple
+# banana
+# orange
+# apple
+rdd = sc.textFile(sys.argv[1])
+
+# ---------------------------------
+# TRANSFORMATIONS
+# ---------------------------------
+
+# 1. map → convert to upper case
+upper_rdd = rdd.map(lambda x: x.upper())
+
+# 2. filter → keep lines starting with 'a'
+filtered_rdd = rdd.filter(lambda x: x.startswith("a"))
+
+# 3. flatMap → split lines into words
+flat_rdd = rdd.flatMap(lambda line: line.split())
+
+# 4. distinct → unique items
+distinct_rdd = rdd.distinct()
+
+# 5. union → merge with another small RDD
+extra_rdd = sc.parallelize(["grape", "apple"])
+union_rdd = rdd.union(extra_rdd)
+
+# ---------------------------------
+# ACTIONS
+# ---------------------------------
+output=[]
+output.append("Original RDD: " + str(rdd.collect()))
+output.append("map (upper-case): " + str(upper_rdd.collect()))
+output.append("filter (starts with 'a'): " + str(filtered_rdd.collect()))
+output.append("flatMap: " + str(flat_rdd.collect()))
+output.append("distinct: " + str(distinct_rdd.collect()))
+output.append("union: " + str(union_rdd.collect()))
+output.append("count: " + str(rdd.count()))
+output.append("take(3): " + str(rdd.take(3)))
+output.append("reduce: " + rdd.reduce(lambda a,b: a+","+b))
+
+# Save output to directory (saving distinct results for example)
+sc.parallelize(output).coalesce(1).saveAsTextFile(sys.argv[2])
+
+sc.stop()

@@ -1,0 +1,28 @@
+import sys
+from pyspark import SparkContext
+
+if len(sys.argv) != 3:
+    print("Usage: spark-submit pair_rdd_file_ops.py <input_file> <output_dir>")
+    sys.exit(0)
+
+sc = SparkContext(appName="PairRDD_File_Operations")
+
+data = sc.textFile(sys.argv[1])
+
+pair_rdd = data.map(lambda line: line.split()).map(lambda x: (x[0], int(x[1])))
+
+mapped_rdd = pair_rdd.mapValues(lambda v: v * 10)
+reduced_rdd = pair_rdd.reduceByKey(lambda a, b: a + b)
+filtered_rdd = pair_rdd.filter(lambda kv: kv[0].startswith("a"))
+sorted_rdd = pair_rdd.sortByKey()
+
+output = []
+output.append("Original Pair RDD: " + str(pair_rdd.collect()))
+output.append("mapValues (value * 10): " + str(mapped_rdd.collect()))
+output.append("reduceByKey (sum): " + str(reduced_rdd.collect()))
+output.append("filter (keys starting with 'a'): " + str(filtered_rdd.collect()))
+output.append("sortByKey: " + str(sorted_rdd.collect()))
+
+sc.parallelize(output).coalesce(1).saveAsTextFile(sys.argv[2])
+
+sc.stop()
